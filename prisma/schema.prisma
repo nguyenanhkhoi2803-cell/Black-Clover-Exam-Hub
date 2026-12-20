@@ -1,0 +1,252 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+enum ExamStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+enum Visibility {
+  PRIVATE
+  PUBLIC
+}
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+enum QuestionType {
+  SINGLE
+  MULTIPLE
+  TRUE_FALSE
+  FILL_BLANK
+  SHORT_ANSWER
+  ESSAY
+  MATCHING
+}
+enum AttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+}
+enum ExtractionStatus {
+  PENDING
+  EXTRACTED
+  NEEDS_OCR
+  FAILED
+}
+enum ReportStatus {
+  OPEN
+  REVIEWED
+  RESOLVED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(STUDENT)
+  avatarUrl    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  exams        Exam[]   @relation("ExamCreator")
+  classrooms   Classroom[] @relation("ClassTeacher")
+  enrollments  ClassEnrollment[]
+  attempts     Attempt[]
+  documents    Document[]
+  savedExams   LibrarySave[]
+  comments     Comment[]
+  ratings      Rating[]
+  reports      Report[] @relation("ReportAuthor")
+  gradedAttempts Attempt[] @relation("AttemptGrader")
+}
+
+model Exam {
+  id          String      @id @default(cuid())
+  creatorId   String
+  creator     User        @relation("ExamCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  title       String
+  description String?     @db.Text
+  subject     String
+  grade       Int?
+  topic       String?
+  semester    String?
+  examType    String   @default("ON_TAP")
+  difficulty  Difficulty  @default(MEDIUM)
+  durationMin Int         @default(45)
+  viewCount   Int         @default(0)
+  downloadCount Int       @default(0)
+  status      ExamStatus  @default(DRAFT)
+  visibility  Visibility  @default(PRIVATE)
+  publishedAt DateTime?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  questions   Question[]
+  assignments Assignment[]
+  attempts    Attempt[]
+  documents   Document[]
+  savedBy     LibrarySave[]
+  comments    Comment[]
+  ratings     Rating[]
+  reports     Report[]
+  @@index([status, visibility, subject, grade])
+  @@index([creatorId, updatedAt])
+}
+
+model Question {
+  id            String       @id @default(cuid())
+  examId        String
+  exam          Exam         @relation(fields: [examId], references: [id], onDelete: Cascade)
+  order         Int
+  type          QuestionType
+  prompt        String       @db.Text
+  options       Json?
+  correctAnswer Json?
+  explanation   String?      @db.Text
+  points        Float        @default(1)
+  imageUrl      String?
+  createdAt     DateTime     @default(now())
+  @@index([examId, order])
+}
+
+model Classroom {
+  id          String @id @default(cuid())
+  teacherId   String
+  teacher     User   @relation("ClassTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
+  name        String
+  subject     String?
+  grade       Int?
+  description String?
+  joinCode    String @unique
+  createdAt   DateTime @default(now())
+  enrollments ClassEnrollment[]
+  assignments Assignment[]
+}
+
+model ClassEnrollment {
+  id          String @id @default(cuid())
+  classroomId String
+  userId      String
+  classroom   Classroom @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  joinedAt    DateTime @default(now())
+  @@unique([classroomId, userId])
+}
+
+model Assignment {
+  id              String @id @default(cuid())
+  examId          String
+  exam            Exam @relation(fields: [examId], references: [id], onDelete: Cascade)
+  classroomId     String?
+  classroom       Classroom? @relation(fields: [classroomId], references: [id], onDelete: SetNull)
+  teacherId       String
+  title           String
+  accessCode      String @unique
+  startAt         DateTime?
+  endAt           DateTime?
+  durationMin     Int
+  showResult      Boolean @default(true)
+  shuffleQuestions Boolean @default(false)
+  shuffleOptions  Boolean @default(false)
+  createdAt       DateTime @default(now())
+  attempts        Attempt[]
+  @@index([teacherId, createdAt])
+}
+
+model Attempt {
+  id             String @id @default(cuid())
+  assignmentId   String?
+  assignment     Assignment? @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
+  examId         String
+  exam           Exam @relation(fields: [examId], references: [id], onDelete: Cascade)
+  studentId      String
+  student        User @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  startedAt      DateTime @default(now())
+  submittedAt    DateTime?
+  deadlineAt     DateTime?
+  score          Float?
+  maxScore       Float
+  status         AttemptStatus @default(IN_PROGRESS)
+  answers        Json @default("{}")
+  questionOrder  Json?
+  optionOrder    Json?
+  gradingStatus  String @default("AUTO_GRADED")
+  manualGrades   Json?
+  gradedById     String?
+  gradedBy       User? @relation("AttemptGrader", fields: [gradedById], references: [id], onDelete: SetNull)
+  gradedAt       DateTime?
+  @@index([studentId, submittedAt])
+  @@index([assignmentId, status])
+}
+
+model Document {
+  id              String @id @default(cuid())
+  ownerId         String
+  owner           User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  examId          String?
+  exam            Exam? @relation(fields: [examId], references: [id], onDelete: SetNull)
+  originalName    String
+  storedName      String @unique
+  mimeType        String
+  size            Int
+  extractedText   String? @db.Text
+  extractionStatus ExtractionStatus @default(PENDING)
+  isPublic        Boolean @default(false)
+  createdAt       DateTime @default(now())
+  @@index([ownerId, createdAt])
+}
+
+model LibrarySave {
+  userId    String
+  examId    String
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exam      Exam @relation(fields: [examId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@id([userId, examId])
+}
+
+model Comment {
+  id        String @id @default(cuid())
+  userId    String
+  examId    String
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exam      Exam @relation(fields: [examId], references: [id], onDelete: Cascade)
+  content   String @db.Text
+  createdAt DateTime @default(now())
+  @@index([examId, createdAt])
+}
+
+model Rating {
+  id        String @id @default(cuid())
+  userId    String
+  examId    String
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exam      Exam @relation(fields: [examId], references: [id], onDelete: Cascade)
+  score     Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([userId, examId])
+}
+
+model Report {
+  id        String @id @default(cuid())
+  authorId  String
+  examId    String
+  author    User @relation("ReportAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  exam      Exam @relation(fields: [examId], references: [id], onDelete: Cascade)
+  reason    String @db.Text
+  status    ReportStatus @default(OPEN)
+  createdAt DateTime @default(now())
+  @@index([status, createdAt])
+}
