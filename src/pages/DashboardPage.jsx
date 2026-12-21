@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, ArrowRight, BookOpen, BookOpenCheck, CalendarClock, CheckCircle2, ClipboardList, FilePlus2, GraduationCap, Sparkles, Users } from 'lucide-react';
+import { Activity, ArrowRight, BookOpen, BookOpenCheck, CalendarClock, CheckCircle2, ClipboardList, FilePlus2, FolderOpen, GraduationCap, Sparkles, Users } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/AuthContext';
